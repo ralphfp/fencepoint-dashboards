@@ -86,7 +86,7 @@ exports.handler = async function(event) {
     const recs = await odooCall(uid, 'stock.picking', 'search_read',
       [[['id','=',id]]], { fields: ['id','name','state'], limit: 1 });
     if (!recs.length) throw new Error('Picking not found');
-    if (!(recs[0].name||'').startsWith('PICK/')) throw new Error('Not a PICK transfer: ' + recs[0].name);
+    if (!/(^|\/)PICK\//.test(recs[0].name||'')) throw new Error('Not a PICK transfer: ' + recs[0].name);
 
     // Raw call — the action dict contains nested structs (context/data),
     // so read report_name straight from the XML rather than via extractArrayData

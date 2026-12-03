@@ -114,7 +114,7 @@ exports.handler = async function(event) {
         { fields: ['order_id','product_id','name','product_uom_qty','qty_delivered','product_uom','route_id'], limit: 5000 }),
       odooCall(uid, 'stock.picking', 'search_read',
         [[['sale_id','in',orderIds],['state','not in',['cancel']]]],
-        { fields: ['sale_id','name','scheduled_date','picking_type_code',
+        { fields: ['sale_id','name','state','scheduled_date','picking_type_code',
                    'carrier_id','x_studio_transport_company','note'], limit: 2000 }),
     ]);
 
@@ -293,14 +293,23 @@ exports.handler = async function(event) {
 
     // Build picking maps
     const pickMap = {}, pickIdMap = {}, delMap = {}, transportMap = {}, noteMap = {};
+    // Picking names may carry a warehouse prefix (KIRK/PICK/23154) or not (PICK/22772).
+    // Prefer the open PICK (not done) — on part-shipped orders the first PICK is already done.
+    const isPick = n => /(^|\/)PICK\//.test(n || '');
+    const isDel  = n => /(^|\/)(DEL|OUT)\//.test(n || '');
+    const pickOpen = {};
     pickings.forEach(p => {
       const sid = Array.isArray(p.sale_id) ? p.sale_id[0] : p.sale_id;
       if (!sid) return;
-      if ((p.name||'').startsWith('PICK/') && !pickMap[sid]) {
-        pickMap[sid] = p.scheduled_date || '';
-        pickIdMap[sid] = p.id;
+      if (isPick(p.name)) {
+        const open = p.state !== 'done';
+        if (!pickIdMap[sid] || (open && !pickOpen[sid])) {
+          pickMap[sid] = p.scheduled_date || '';
+          pickIdMap[sid] = p.id;
+          pickOpen[sid] = open;
+        }
       }
-      if ((p.name||'').startsWith('DEL/') && !delMap[sid]) delMap[sid] = p.scheduled_date || '';
+      if (isDel(p.name) && !delMap[sid]) delMap[sid] = p.scheduled_date || '';
       if (p.picking_type_code === 'outgoing') {
         const t = p.x_studio_transport_company || (Array.isArray(p.carrier_id)?p.carrier_id[1]:'') || '';
         if (t && !transportMap[sid]) transportMap[sid] = t;
